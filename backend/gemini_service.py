@@ -1,11 +1,12 @@
 """
-gemini_service.py  —  HireSense AI  v3.2
+gemini_service.py  —  HireSense AI  v3.3
 Uses google-genai SDK (google.genai).
 
-KEY FIXES:
-- API_KEY read fresh from os.environ on every call (no stale module constants)
-- Chat uses generate_content() NOT chats.create() — avoids v1beta model mismatch
-- Model: gemini-2.5-flash-preview-05-20 works on v1 (generate_content) but NOT v1beta (chats)
+FIXES vs v3.2:
+- requirements.txt now has google-genai (not google-generativeai) — two different packages
+- _get_client() rebuilds client if key changes after startup (stale singleton fix)
+- Model name unified to GEMINI_MODEL env var with single fallback constant
+- Prompts no longer truncate at tiny limits — Gemini 2.5 Flash has 1M token context
 """
 
 import os, json, re
@@ -14,15 +15,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
-load_dotenv(_ENV_PATH, override=False)  # override=False: dont stomp main.py load
+load_dotenv(_ENV_PATH, override=False)
 
+# ── Single source of truth for model name ───────────────────────
+DEFAULT_MODEL = "gemini-2.5-flash"
 
-# ── Always read live from environment, never cache as constants ──
 def _api_key() -> str:
     return os.environ.get("GEMINI_API_KEY", "").strip()
 
 def _model() -> str:
-    return os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    return os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip()
 
 def _enabled() -> bool:
     return os.environ.get("GEMINI_ENABLED", "true").lower() == "true"
@@ -32,23 +34,27 @@ def is_available() -> bool:
     return _enabled() and bool(key) and key != "your_gemini_api_key_here"
 
 
+# ── Client singleton — rebuilds if key changes after startup ─────
 _client = None
+_client_key: str = ""
 
 def _get_client():
-    global _client
+    global _client, _client_key
     key = _api_key()
     if not key or key == "your_gemini_api_key_here":
         raise ValueError(
-            f"GEMINI_API_KEY missing or placeholder. Edit {_ENV_PATH}"
+            f"GEMINI_API_KEY missing or still set to placeholder. Edit {_ENV_PATH}"
         )
-    if _client is None:
-        from google import genai
+    # Rebuild client if key was absent at startup or has since changed
+    if _client is None or _client_key != key:
+        from google import genai          # requires: pip install google-genai
         _client = genai.Client(api_key=key)
+        _client_key = key
     return _client
 
 
 def _call(prompt: str, max_tokens: int = 1024, temperature: float = 0.3) -> str:
-    """Single-turn call using generate_content (v1 API — works with all models)."""
+    """Single-turn generation using generate_content (v1 API)."""
     from google.genai import types
     client = _get_client()
     response = client.models.generate_content(
@@ -72,11 +78,12 @@ def _parse_json(raw: str):
 # 1.  SKILL EXTRACTION
 # ─────────────────────────────────────────────────────────────────
 def extract_skills_with_gemini(resume_text: str) -> Dict[str, Any]:
+    # No truncation — Gemini 2.5 Flash has 1M token context
     prompt = f"""You are a technical recruiter AI. Analyze this resume and extract ALL skills.
 
 RESUME TEXT:
 \"\"\"
-{resume_text[:3000]}
+{resume_text}
 \"\"\"
 
 Return ONLY a valid JSON object (no markdown, no explanation):
@@ -96,8 +103,9 @@ Return ONLY a valid JSON object (no markdown, no explanation):
   "primary_role":            "most likely job role"
 }}"""
     try:
-        return _parse_json(_call(prompt, 800))
+        return _parse_json(_call(prompt, 1000))
     except Exception as e:
+        print(f"[gemini] extract_skills error: {e}")
         return {"error": str(e)}
 
 
@@ -109,14 +117,14 @@ def match_skills_with_gemini(resume_text: str, job_description: str, parsed_skil
 
 JOB DESCRIPTION:
 \"\"\"
-{job_description[:2000]}
+{job_description}
 \"\"\"
 
-CANDIDATE SKILLS: {', '.join(parsed_skills[:40])}
+CANDIDATE SKILLS: {', '.join(parsed_skills[:60])}
 
 RESUME:
 \"\"\"
-{resume_text[:2000]}
+{resume_text}
 \"\"\"
 
 Return ONLY valid JSON (no markdown):
@@ -132,8 +140,9 @@ Return ONLY valid JSON (no markdown):
   "recommendation_reason":   "one sentence"
 }}"""
     try:
-        return _parse_json(_call(prompt, 700))
+        return _parse_json(_call(prompt, 1000))
     except Exception as e:
+        print(f"[gemini] match_skills error: {e}")
         return {"error": str(e)}
 
 
@@ -141,12 +150,12 @@ Return ONLY valid JSON (no markdown):
 # 3.  RECOMMENDATIONS
 # ─────────────────────────────────────────────────────────────────
 def generate_recommendations_with_gemini(resume_text: str, job_description: str = "", parsed: Dict = None) -> List[Dict]:
-    jd_section = f"\nTARGET JOB:\n\"\"\"\n{job_description[:1200]}\n\"\"\"\n" if job_description else ""
+    jd_section = f"\nTARGET JOB:\n\"\"\"\n{job_description}\n\"\"\"\n" if job_description else ""
     prompt = f"""You are a professional resume coach for students.
 
 RESUME:
 \"\"\"
-{resume_text[:3000]}
+{resume_text}
 \"\"\"
 {jd_section}
 Return ONLY a valid JSON array (no markdown):
@@ -162,9 +171,10 @@ Return ONLY a valid JSON array (no markdown):
 
 Generate 6-8 specific recommendations for THIS resume."""
     try:
-        result = _parse_json(_call(prompt, 1200))
+        result = _parse_json(_call(prompt, 1500))
         return result if isinstance(result, list) else []
     except Exception as e:
+        print(f"[gemini] recommendations error: {e}")
         return [{"error": str(e)}]
 
 
@@ -172,13 +182,13 @@ Generate 6-8 specific recommendations for THIS resume."""
 # 4.  CHATBOT
 #
 #  WHY NOT chats.create():
-#    chats.create() internally uses the v1beta API endpoint.
-#    Preview model names like gemini-2.5-flash-preview-05-20 return 404
-#    on v1beta. generate_content() uses v1 and works fine.
+#    chats.create() uses the v1beta endpoint internally.
+#    Preview model names return 404 on v1beta. generate_content()
+#    uses v1 and works fine with all models.
 #
 #  SOLUTION:
-#    Build the full conversation as a structured Contents list and call
-#    generate_content() directly. Identical behaviour, no API version issues.
+#    Build full conversation as a Contents list and call
+#    generate_content() directly. Same behaviour, no version issues.
 # ─────────────────────────────────────────────────────────────────
 def chat_with_resume_assistant(
     user_message:         str,
@@ -190,14 +200,14 @@ def chat_with_resume_assistant(
 
     client = _get_client()
 
-    # ── System context string ─────────────────────────────────────
+    # ── Build system context ──────────────────────────────────────
     ctx_parts = []
     if resume_context:
         contact    = resume_context.get("contact", {})
         skills     = resume_context.get("skills", {})
         exp        = resume_context.get("experience", [])
         edu        = resume_context.get("education", [])
-        skill_list = skills.get("all_technical_flat", [])[:30]
+        skill_list = skills.get("all_technical_flat", [])[:40]
         exp_years  = resume_context.get("total_experience_years", 0)
 
         ctx_parts.append(
@@ -211,7 +221,7 @@ def chat_with_resume_assistant(
             f"- Recent roles: {', '.join(e.get('title','') for e in exp[:3]) or 'Not detected'}"
         )
     if job_description:
-        ctx_parts.append(f"TARGET JOB (excerpt):\n{job_description[:500]}")
+        ctx_parts.append(f"TARGET JOB (excerpt):\n{job_description[:800]}")
 
     system_text = (
         "You are HireSense AI Assistant — a friendly expert resume coach for students "
@@ -225,11 +235,9 @@ def chat_with_resume_assistant(
         + "\n\nIMPORTANT: Always refer to the candidate's actual profile data above when answering."
     )
 
-    # ── Build Contents list: system → history → new user message ─
-    # Using generate_content with a Contents list gives us full multi-turn control
+    # ── Build Contents list for multi-turn ───────────────────────
     contents: List[types.Content] = []
 
-    # Inject system as a first user/model pair (standard technique for generate_content)
     contents.append(types.Content(
         role  = "user",
         parts = [types.Part(text=f"[SYSTEM INSTRUCTIONS]\n{system_text}")]
@@ -239,7 +247,6 @@ def chat_with_resume_assistant(
         parts = [types.Part(text="Understood. I'm ready to help as HireSense AI Assistant.")]
     ))
 
-    # Add conversation history (last 12 messages)
     for msg in conversation_history[-12:]:
         role = "model" if msg["role"] == "assistant" else "user"
         contents.append(types.Content(
@@ -247,13 +254,11 @@ def chat_with_resume_assistant(
             parts = [types.Part(text=msg["content"])]
         ))
 
-    # Add current user message
     contents.append(types.Content(
         role  = "user",
         parts = [types.Part(text=user_message)]
     ))
 
-    # ── Call generate_content (v1 API — no model version issues) ─
     from google.genai import types as gtypes
     response = client.models.generate_content(
         model    = _model(),
@@ -275,11 +280,12 @@ Third person, specific, no fluff.
 
 RESUME:
 \"\"\"
-{resume_text[:2500]}
+{resume_text}
 \"\"\"
 
 Return ONLY the summary text, no labels, no markdown."""
     try:
-        return _call(prompt, 150)
-    except Exception:
+        return _call(prompt, 200)
+    except Exception as e:
+        print(f"[gemini] summary error: {e}")
         return ""

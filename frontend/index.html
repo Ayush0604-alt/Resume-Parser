@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>HireSense AI — Intelligent Resume Analysis</title>
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"/>
+<!-- marked.js: safe, correct markdown rendering for chat bubbles -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
 :root{
   --bg:#0a0a0f;--surface:#111118;--surface2:#1a1a24;--surface3:#222230;
@@ -232,6 +234,20 @@ textarea::placeholder{color:var(--text3)}
 .msg.user .msg-avatar{background:rgba(108,99,255,.2)}
 .msg.assistant .msg-avatar{background:linear-gradient(135deg,var(--accent),var(--accent3))}
 
+/* Markdown inside chat bubbles */
+.msg-bubble p{margin:4px 0}
+.msg-bubble p:first-child{margin-top:0}
+.msg-bubble p:last-child{margin-bottom:0}
+.msg-bubble ul,.msg-bubble ol{padding-left:16px;margin:6px 0}
+.msg-bubble li{margin:3px 0}
+.msg-bubble strong{font-weight:600}
+.msg-bubble em{font-style:italic}
+.msg-bubble code{background:rgba(255,255,255,.1);padding:1px 5px;border-radius:4px;font-family:monospace;font-size:12px}
+.msg-bubble h1,.msg-bubble h2,.msg-bubble h3{font-family:var(--font-d);font-weight:700;margin:8px 0 4px}
+.msg-bubble h1{font-size:15px}
+.msg-bubble h2{font-size:14px}
+.msg-bubble h3{font-size:13px}
+
 .typing-indicator{display:flex;gap:4px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:16px;border-bottom-left-radius:4px;width:fit-content}
 .typing-dot{width:6px;height:6px;border-radius:50%;background:var(--text3);animation:typingBounce 1.2s infinite}
 .typing-dot:nth-child(2){animation-delay:.2s}
@@ -262,12 +278,6 @@ textarea::placeholder{color:var(--text3)}
 
 footer{text-align:center;padding:28px 0;border-top:1px solid var(--border);color:var(--text3);font-size:13px}
 footer a{color:var(--accent2);text-decoration:none}
-
-/* Markdown-like in chat bubbles */
-.msg-bubble strong{font-weight:600}
-.msg-bubble ul{padding-left:14px;margin:6px 0}
-.msg-bubble li{margin:3px 0}
-.msg-bubble p{margin:4px 0}
 </style>
 </head>
 <body>
@@ -285,7 +295,7 @@ footer a{color:var(--accent2);text-decoration:none}
 </nav>
 
 <section class="hero">
-  <div class="hero-eyebrow">Gemini 2.0 Flash + NLP Powered</div>
+  <div class="hero-eyebrow">Gemini 2.5 Flash + NLP Powered</div>
   <h1>Smart Resume<br/><span class="grad">Analysis & Coaching</span></h1>
   <p class="hero-sub">Upload your resume for AI-powered skill extraction, job matching, and personalized coaching from your built-in career assistant.</p>
 </section>
@@ -410,7 +420,7 @@ footer a{color:var(--accent2);text-decoration:none}
   </div>
 </div>
 
-<footer>Built with ❤️ using <strong>Gemini 2.0 Flash</strong>, <strong>FastAPI</strong>, <strong>Tesseract OCR</strong> &nbsp;·&nbsp; <a href="#">HireSense AI</a></footer>
+<footer>Built with ❤️ using <strong>Gemini 2.5 Flash</strong>, <strong>FastAPI</strong>, <strong>Tesseract OCR</strong> &nbsp;·&nbsp; <a href="#">HireSense AI</a></footer>
 </div>
 
 <!-- ── CHATBOT ── -->
@@ -425,7 +435,7 @@ footer a{color:var(--accent2);text-decoration:none}
     <div class="chat-avatar">🤖</div>
     <div class="chat-header-info">
       <div class="chat-header-name">HireSense Assistant</div>
-      <div class="chat-header-status" id="chatStatus">Powered by Gemini 2.0 Flash</div>
+      <div class="chat-header-status" id="chatStatus">Powered by Gemini 2.5 Flash</div>
     </div>
     <button class="chat-clear" onclick="clearChat()">Clear</button>
   </div>
@@ -454,12 +464,20 @@ footer a{color:var(--accent2);text-decoration:none}
 <div class="toast" id="toast"></div>
 
 <script>
+// Configure marked.js for safe rendering
+if (typeof marked !== 'undefined') {
+  marked.setOptions({
+    breaks: true,      // \n → <br>
+    gfm:    true,      // GitHub-flavoured markdown
+  });
+}
+
 // ─── State ───────────────────────────────────────────────────────
-let selectedFile = null;
-let analysisData = null;
-let extractedText = '';
-let chatHistory   = [];
-let chatOpen      = false;
+let selectedFile    = null;
+let analysisData    = null;
+let extractedText   = '';
+let chatHistory     = [];
+let chatOpen        = false;
 let geminiAvailable = false;
 
 // ─── Init ────────────────────────────────────────────────────────
@@ -476,7 +494,6 @@ let geminiAvailable = false;
       badge.textContent = '⚠ Gemini: Key Missing';
     }
   } catch(e) {}
-  // Show chat unread dot after 2s
   setTimeout(() => {
     if (!chatOpen) document.getElementById('chatUnread').style.display = 'flex';
   }, 2000);
@@ -496,12 +513,17 @@ uploadZone.addEventListener('drop', e => {
 fileInput.addEventListener('change', () => { if (fileInput.files[0]) handleFile(fileInput.files[0]); });
 
 function handleFile(file) {
+  if (file.size > 10 * 1024 * 1024) {
+    showToast('⚠️ File too large. Max 10MB.', 'error');
+    return;
+  }
   selectedFile = file;
   document.getElementById('uploadDefault').style.display = 'none';
   document.getElementById('fileChosen').classList.add('show');
   document.getElementById('fileChosenName').textContent = file.name;
   uploadZone.classList.add('has-file');
 }
+
 function resetFile() {
   selectedFile = null; fileInput.value = '';
   document.getElementById('uploadDefault').style.display = 'block';
@@ -519,13 +541,12 @@ async function analyzeResume() {
     fd.append('file', selectedFile);
     const jd = document.getElementById('jdInput').value.trim();
     if (jd) fd.append('job_description', jd);
-    const res  = await fetch('/api/parse-resume', { method:'POST', body:fd });
+    const res  = await fetch('/api/parse-resume', { method: 'POST', body: fd });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || 'Analysis failed');
     analysisData  = data;
     extractedText = data.extracted_text || '';
     renderResults(data);
-    // Update chatbot context suggestions
     updateChatSuggestions(data.parsed);
     showToast('✅ Analysis complete!', 'success');
   } catch(e) {
@@ -541,7 +562,7 @@ function renderResults(data) {
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('downloadBtn').classList.add('show');
   const rm = document.getElementById('resultsMain');
-  rm.classList.add('show','animate-in');
+  rm.classList.add('show', 'animate-in');
   if (score) renderScore(score, data.filename);
   renderSkills(parsed.skills, score, parsed);
   renderExperience(parsed.experience, parsed.total_experience_years);
@@ -554,7 +575,7 @@ function renderResults(data) {
 }
 
 function renderScore(score, filename) {
-  document.getElementById('scoreCard').classList.add('show','animate-in');
+  document.getElementById('scoreCard').classList.add('show', 'animate-in');
   document.getElementById('scoreFilename').textContent = filename || 'Analyzed Resume';
   animateNumber(document.getElementById('scoreNum'), score.overall_score, 1200);
   setTimeout(() => {
@@ -562,7 +583,7 @@ function renderScore(score, filename) {
   }, 100);
   const gradeEl = document.getElementById('scoreGrade');
   gradeEl.textContent = score.grade;
-  const gc = {'Excellent':'var(--green)','Good':'var(--accent2)','Fair':'var(--yellow)','Below Average':'var(--orange)','Needs Work':'var(--red)'};
+  const gc = { 'Excellent': 'var(--green)', 'Good': 'var(--accent2)', 'Fair': 'var(--yellow)', 'Below Average': 'var(--orange)', 'Needs Work': 'var(--red)' };
   gradeEl.style.color = gc[score.grade] || 'var(--text)';
   if (score.required_years) document.getElementById('scoreReqYears').textContent = `Required: ${score.required_years}+ years`;
   setTimeout(() => { document.getElementById('atsBarFill').style.width = score.ats_score + '%'; }, 300);
@@ -570,10 +591,10 @@ function renderScore(score, filename) {
 
   const bd = score.breakdown || {};
   const items = [
-    {label:'Skills Match',    value:bd.skills_match||0,    cls:'fill-purple'},
-    {label:'Keyword Match',   value:bd.keyword_relevance||0, cls:'fill-blue'},
-    {label:'Experience',      value:bd.experience_match||0, cls:'fill-green'},
-    {label:'Education',       value:bd.education_match||0,  cls:'fill-yellow'},
+    { label: 'Skills Match',   value: bd.skills_match    || 0, cls: 'fill-purple' },
+    { label: 'Keyword Match',  value: bd.keyword_relevance || 0, cls: 'fill-blue' },
+    { label: 'Experience',     value: bd.experience_match || 0, cls: 'fill-green' },
+    { label: 'Education',      value: bd.education_match  || 0, cls: 'fill-yellow' },
   ];
   document.getElementById('breakdownGrid').innerHTML = items.map(i => `
     <div>
@@ -582,76 +603,73 @@ function renderScore(score, filename) {
     </div>`).join('');
   setTimeout(() => document.querySelectorAll('.breakdown-fill').forEach(el => el.style.width = el.dataset.t), 200);
 
-  // Hiring verdict (Gemini)
   const vb = document.getElementById('verdictBox');
   if (score.hiring_recommendation) {
-    const icons = {strong_yes:'🏆',yes:'✅',maybe:'🤔',no:'❌'};
-    const labels = {strong_yes:'Strong Hire',yes:'Recommended',maybe:'Possible Fit',no:'Not Recommended'};
+    const icons  = { strong_yes: '🏆', yes: '✅', maybe: '🤔', no: '❌' };
+    const labels = { strong_yes: 'Strong Hire', yes: 'Recommended', maybe: 'Possible Fit', no: 'Not Recommended' };
     vb.innerHTML = `<div class="verdict-box ${score.hiring_recommendation}">
-      <div class="verdict-icon">${icons[score.hiring_recommendation]||'📋'}</div>
-      <div><strong>${labels[score.hiring_recommendation]||score.hiring_recommendation}</strong><br/>
-      <span style="color:var(--text2)">${score.recommendation_reason||''}</span></div>
+      <div class="verdict-icon">${icons[score.hiring_recommendation] || '📋'}</div>
+      <div><strong>${labels[score.hiring_recommendation] || score.hiring_recommendation}</strong><br/>
+      <span style="color:var(--text2)">${score.recommendation_reason || ''}</span></div>
     </div>`;
-  } else vb.innerHTML = '';
+  } else { vb.innerHTML = ''; }
 }
 
 function renderSkills(skills, score, parsed) {
   const container = document.getElementById('skillsContent');
   let html = '';
 
-  // Role & level badges
   if (parsed.primary_role || parsed.experience_level) {
     html += `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px">`;
-    if (parsed.primary_role) html += `<span class="pill pill-domain">🎯 ${parsed.primary_role}</span>`;
+    if (parsed.primary_role)    html += `<span class="pill pill-domain">🎯 ${parsed.primary_role}</span>`;
     if (parsed.experience_level) html += `<span class="pill pill-soft">📈 ${parsed.experience_level}</span>`;
-    if ((parsed.domain_expertise||[]).length) parsed.domain_expertise.slice(0,3).forEach(d => html += `<span class="pill pill-domain">${d}</span>`);
+    (parsed.domain_expertise || []).slice(0, 3).forEach(d => html += `<span class="pill pill-domain">${d}</span>`);
     html += `</div>`;
   }
 
-  // Gemini match section
   if (score && score.gemini_match) {
     const gm = score.gemini_match;
     html += `<div class="section-header">Gemini AI Match Analysis <span class="gemini-badge-small">AI</span></div>`;
     if (gm.matched_skills?.length) {
       html += `<div style="margin-bottom:14px"><div class="skill-category-label">✅ Matched <span class="skill-count">${gm.matched_skills.length}</span></div>
-        <div class="pills">${gm.matched_skills.map(s=>`<span class="pill pill-matched">✓ ${s}</span>`).join('')}</div></div>`;
+        <div class="pills">${gm.matched_skills.map(s => `<span class="pill pill-matched">✓ ${s}</span>`).join('')}</div></div>`;
     }
     if (gm.missing_critical_skills?.length) {
       html += `<div style="margin-bottom:14px"><div class="skill-category-label">❌ Critical Gaps <span class="skill-count">${gm.missing_critical_skills.length}</span></div>
-        <div class="pills">${gm.missing_critical_skills.map(s=>`<span class="pill pill-missing">✗ ${s}</span>`).join('')}</div></div>`;
+        <div class="pills">${gm.missing_critical_skills.map(s => `<span class="pill pill-missing">✗ ${s}</span>`).join('')}</div></div>`;
     }
     if (gm.transferable_skills?.length) {
       html += `<div style="margin-bottom:14px"><div class="skill-category-label">🔄 Transferable <span class="skill-count">${gm.transferable_skills.length}</span></div>
-        <div class="pills">${gm.transferable_skills.map(s=>`<span class="pill pill-transfer">${s}</span>`).join('')}</div></div>`;
+        <div class="pills">${gm.transferable_skills.map(s => `<span class="pill pill-transfer">${s}</span>`).join('')}</div></div>`;
     }
     if (gm.strengths?.length) {
       html += `<div style="margin-bottom:14px"><div class="skill-category-label">💪 Strengths</div>
-        ${gm.strengths.map(s=>`<div style="font-size:13px;color:var(--text2);padding:3px 0 3px 10px;border-left:2px solid var(--green)">✦ ${s}</div>`).join('')}</div>`;
+        ${gm.strengths.map(s => `<div style="font-size:13px;color:var(--text2);padding:3px 0 3px 10px;border-left:2px solid var(--green)">✦ ${s}</div>`).join('')}</div>`;
     }
     html += `<div class="section-header" style="margin-top:8px">All Detected Skills</div>`;
   } else if (score?.matched_skills?.length) {
     html += `<div class="section-header">Job Match</div>
       <div style="margin-bottom:14px"><div class="skill-category-label">✅ Matched <span class="skill-count">${score.matched_skills.length}</span></div>
-      <div class="pills">${score.matched_skills.map(s=>`<span class="pill pill-matched">✓ ${s}</span>`).join('')}</div></div>`;
+      <div class="pills">${score.matched_skills.map(s => `<span class="pill pill-matched">✓ ${s}</span>`).join('')}</div></div>`;
     if (score.missing_skills?.length) {
       html += `<div style="margin-bottom:14px"><div class="skill-category-label">❌ Missing <span class="skill-count">${score.missing_skills.length}</span></div>
-      <div class="pills">${score.missing_skills.map(s=>`<span class="pill pill-missing">✗ ${s}</span>`).join('')}</div></div>`;
+      <div class="pills">${score.missing_skills.map(s => `<span class="pill pill-missing">✗ ${s}</span>`).join('')}</div></div>`;
     }
     html += `<div class="section-header">All Skills</div>`;
   } else {
-    html += `<div class="section-header">All Skills <span style="font-family:var(--font-b);font-weight:400;color:var(--text3)">${skills?.total_count||0} found</span></div>`;
+    html += `<div class="section-header">All Skills <span style="font-family:var(--font-b);font-weight:400;color:var(--text3)">${skills?.total_count || 0} found</span></div>`;
   }
 
-  const catLabels = {languages:'💻 Languages',frameworks:'🔧 Frameworks',databases:'🗄️ Databases',cloud_devops:'☁️ Cloud & DevOps',ai_ml:'🤖 AI / ML',tools:'🛠️ Tools'};
-  for (const [cat, lst] of Object.entries(skills?.technical||{})) {
+  const catLabels = { languages: '💻 Languages', frameworks: '🔧 Frameworks', databases: '🗄️ Databases', cloud_devops: '☁️ Cloud & DevOps', ai_ml: '🤖 AI / ML', tools: '🛠️ Tools' };
+  for (const [cat, lst] of Object.entries(skills?.technical || {})) {
     if (!lst?.length) continue;
     html += `<div class="skill-category">
-      <div class="skill-category-label">${catLabels[cat]||cat} <span class="skill-count">${lst.length}</span></div>
-      <div class="pills">${lst.map(s=>`<span class="pill pill-tech">${s}</span>`).join('')}</div></div>`;
+      <div class="skill-category-label">${catLabels[cat] || cat} <span class="skill-count">${lst.length}</span></div>
+      <div class="pills">${lst.map(s => `<span class="pill pill-tech">${s}</span>`).join('')}</div></div>`;
   }
   if (skills?.soft?.length) {
     html += `<div class="skill-category"><div class="skill-category-label">🤝 Soft Skills <span class="skill-count">${skills.soft.length}</span></div>
-      <div class="pills">${skills.soft.map(s=>`<span class="pill pill-soft">${s}</span>`).join('')}</div></div>`;
+      <div class="pills">${skills.soft.map(s => `<span class="pill pill-soft">${s}</span>`).join('')}</div></div>`;
   }
   if (!html) html = `<div style="color:var(--text3);font-size:14px">No skills detected.</div>`;
   container.innerHTML = html;
@@ -665,16 +683,23 @@ function renderExperience(experience, totalYears) {
   if (!experience?.length) { c.innerHTML = html + '<div style="color:var(--text3);font-size:14px;text-align:center;padding:20px 0">No experience entries detected.</div>'; return; }
   html += experience.map(e => `<div class="exp-entry">
     <div class="exp-header"><div>
-      <div class="exp-title">${e.title||'Role'}</div>
-      ${e.company?`<div class="exp-company">${e.company}</div>`:''}
-    </div>${e.duration?`<div class="exp-duration">${e.duration}</div>`:''}</div>
-    ${e.responsibilities?.length?`<ul class="exp-bullets">${e.responsibilities.slice(0,6).map(r=>`<li>${r}</li>`).join('')}</ul>`:''}</div>`).join('');
+      <div class="exp-title">${e.title || 'Role'}</div>
+      ${e.company ? `<div class="exp-company">${e.company}</div>` : ''}
+    </div>${e.duration ? `<div class="exp-duration">${e.duration}</div>` : ''}</div>
+    ${e.responsibilities?.length ? `<ul class="exp-bullets">${e.responsibilities.slice(0, 6).map(r => `<li>${r}</li>`).join('')}</ul>` : ''}</div>`).join('');
   c.innerHTML = html;
 }
 
 function renderContact(contact) {
   const c = document.getElementById('contactContent');
-  const fields = [{key:'name',icon:'👤',label:'Name'},{key:'email',icon:'📧',label:'Email'},{key:'phone',icon:'📱',label:'Phone'},{key:'linkedin',icon:'💼',label:'LinkedIn'},{key:'github',icon:'🐙',label:'GitHub'},{key:'location',icon:'📍',label:'Location'}];
+  const fields = [
+    { key: 'name',     icon: '👤', label: 'Name' },
+    { key: 'email',    icon: '📧', label: 'Email' },
+    { key: 'phone',    icon: '📱', label: 'Phone' },
+    { key: 'linkedin', icon: '💼', label: 'LinkedIn' },
+    { key: 'github',   icon: '🐙', label: 'GitHub' },
+    { key: 'location', icon: '📍', label: 'Location' },
+  ];
   const found = fields.filter(f => contact?.[f.key]);
   if (!found.length) { c.innerHTML = '<div style="color:var(--text3);font-size:14px">No contact info detected.</div>'; return; }
   c.innerHTML = found.map(f => `<div class="info-row"><div class="info-icon">${f.icon}</div><div><div class="info-label">${f.label}</div><div class="info-val">${contact[f.key]}</div></div></div>`).join('');
@@ -683,11 +708,11 @@ function renderContact(contact) {
 function renderEducation(education) {
   const c = document.getElementById('educationContent');
   if (!education?.length) { c.innerHTML = '<div style="color:var(--text3);font-size:14px">No education entries detected.</div>'; return; }
-  const icons = {"PhD":"🎓","Master's":"🎓","MBA":"💼","B.Tech/BE":"🎓","B.Sc":"📚","BCA":"💻","BA":"📖","Diploma":"📜","Certification":"🏆"};
-  c.innerHTML = education.map(e => `<div class="edu-entry"><div class="edu-icon">${icons[e.degree]||'📚'}</div><div>
+  const icons = { "PhD": "🎓", "Master's": "🎓", "MBA": "💼", "B.Tech/BE": "🎓", "B.Sc": "📚", "BCA": "💻", "BA": "📖", "Diploma": "📜", "Certification": "🏆" };
+  c.innerHTML = education.map(e => `<div class="edu-entry"><div class="edu-icon">${icons[e.degree] || '📚'}</div><div>
     <div class="edu-degree">${e.degree}</div>
-    ${e.institution?`<div class="edu-inst">${e.institution}</div>`:(e.raw?`<div class="edu-inst" style="font-size:12px">${e.raw.substring(0,80)}</div>`:'')}
-    <div class="edu-meta">${[e.year,e.grade].filter(Boolean).join(' · ')}</div>
+    ${e.institution ? `<div class="edu-inst">${e.institution}</div>` : (e.raw ? `<div class="edu-inst" style="font-size:12px">${e.raw.substring(0, 80)}</div>` : '')}
+    <div class="edu-meta">${[e.year, e.grade].filter(Boolean).join(' · ')}</div>
     </div></div>`).join('');
 }
 
@@ -695,72 +720,72 @@ function renderProjects(projects) {
   const c = document.getElementById('projectsContent');
   if (!projects?.length) { c.innerHTML = '<div style="color:var(--text3);font-size:14px">No projects detected.</div>'; return; }
   c.innerHTML = projects.map(p => `<div class="proj-entry"><div class="proj-name">🚀 ${p.name}</div>
-    ${p.description?`<div class="proj-desc">${p.description.substring(0,200)}${p.description.length>200?'…':''}</div>`:''}
-    ${p.technologies?.length?`<div class="proj-techs">${p.technologies.map(t=>`<span class="proj-tech">${t}</span>`).join('')}</div>`:''}</div>`).join('');
+    ${p.description ? `<div class="proj-desc">${p.description.substring(0, 200)}${p.description.length > 200 ? '…' : ''}</div>` : ''}
+    ${p.technologies?.length ? `<div class="proj-techs">${p.technologies.map(t => `<span class="proj-tech">${t}</span>`).join('')}</div>` : ''}</div>`).join('');
 }
 
 function renderCerts(certs) {
   const card = document.getElementById('certsCard');
-  if (!certs?.length) { card.style.display='none'; return; }
-  card.style.display='block';
-  document.getElementById('certsContent').innerHTML = `<div class="pills">${certs.map(c=>`<span class="pill pill-domain">🏆 ${c}</span>`).join('')}</div>`;
+  if (!certs?.length) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  document.getElementById('certsContent').innerHTML = `<div class="pills">${certs.map(c => `<span class="pill pill-domain">🏆 ${c}</span>`).join('')}</div>`;
 }
 
 function renderSuggestions(parsed, score, geminiRecs, geminiAvail) {
   const c = document.getElementById('suggestionsContent');
-
-  // Use Gemini recs if available and no errors
-  const validRecs = (geminiRecs||[]).filter(r => !r.error);
+  const validRecs = (geminiRecs || []).filter(r => !r.error);
 
   if (validRecs.length && geminiAvail) {
-    const icons = {impact:'⚡',skills:'🎯',formatting:'📐',keywords:'🔑',experience:'💼',education:'🎓',projects:'🚀',summary:'📝',linkedin:'💼'};
-    const prioOrder = ['high','medium','low'];
-    const sorted = [...validRecs].sort((a,b) => prioOrder.indexOf(a.priority) - prioOrder.indexOf(b.priority));
+    const icons     = { impact: '⚡', skills: '🎯', formatting: '📐', keywords: '🔑', experience: '💼', education: '🎓', projects: '🚀', summary: '📝', linkedin: '💼' };
+    const prioOrder = ['high', 'medium', 'low'];
+    const sorted    = [...validRecs].sort((a, b) => prioOrder.indexOf(a.priority) - prioOrder.indexOf(b.priority));
     c.innerHTML = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
         <span style="font-size:13px;color:var(--text2)">Powered by</span>
         <span class="gemini-badge-small">✦ Gemini AI</span>
         <span style="font-size:12px;color:var(--text3)">${sorted.length} recommendations</span></div>` +
       sorted.map(s => `<div class="suggestion-item sug-${s.priority}">
-        <div class="sug-icon">${icons[s.category]||'💡'}</div>
+        <div class="sug-icon">${icons[s.category] || '💡'}</div>
         <div class="sug-content">
-          <div class="sug-title">${s.title} <span style="font-size:10px;padding:1px 6px;border-radius:6px;background:rgba(${s.priority==='high'?'248,113,113':s.priority==='medium'?'251,191,36':'56,189,248'},.12);color:var(--${s.priority==='high'?'red':s.priority==='medium'?'yellow':'accent3'})">${s.priority}</span></div>
-          ${s.problem?`<div class="sug-problem">⚠ ${s.problem}</div>`:''}
+          <div class="sug-title">${s.title} <span style="font-size:10px;padding:1px 6px;border-radius:6px;background:rgba(${s.priority === 'high' ? '248,113,113' : s.priority === 'medium' ? '251,191,36' : '56,189,248'},.12);color:var(--${s.priority === 'high' ? 'red' : s.priority === 'medium' ? 'yellow' : 'accent3'})">${s.priority}</span></div>
+          ${s.problem ? `<div class="sug-problem">⚠ ${s.problem}</div>` : ''}
           <div class="sug-detail">${s.fix}</div>
-          ${s.example?`<div class="sug-example">💡 ${s.example}</div>`:''}
-          ${s.impact?`<div class="sug-impact">📈 ${s.impact}</div>`:''}
+          ${s.example ? `<div class="sug-example">💡 ${s.example}</div>` : ''}
+          ${s.impact  ? `<div class="sug-impact">📈 ${s.impact}</div>` : ''}
         </div></div>`).join('');
     return;
   }
 
-  // Fallback: client-side suggestions
   const sugs = generateClientSuggestions(parsed, score);
-  if (!sugs.length) { c.innerHTML = `<div style="text-align:center;padding:30px 0;color:var(--text2)"><div style="font-size:36px;margin-bottom:12px">🎉</div><div style="font-family:var(--font-d);font-size:16px;font-weight:700;margin-bottom:8px">Looks Good!</div><div style="font-size:14px">Add a job description and API key for AI-powered tips.</div></div>`; return; }
-  const icons2 = {skills:'🎯',contact:'👤',summary:'📝',experience:'⚡',projects:'🚀',certifications:'🏆',keywords:'🔑'};
-  c.innerHTML = sugs.sort((a,b)=>['high','medium','low'].indexOf(a.priority)-['high','medium','low'].indexOf(b.priority))
+  if (!sugs.length) {
+    c.innerHTML = `<div style="text-align:center;padding:30px 0;color:var(--text2)"><div style="font-size:36px;margin-bottom:12px">🎉</div><div style="font-family:var(--font-d);font-size:16px;font-weight:700;margin-bottom:8px">Looks Good!</div><div style="font-size:14px">Add a job description and API key for AI-powered tips.</div></div>`;
+    return;
+  }
+  const icons2 = { skills: '🎯', contact: '👤', summary: '📝', experience: '⚡', projects: '🚀', certifications: '🏆', keywords: '🔑' };
+  c.innerHTML = sugs.sort((a, b) => ['high', 'medium', 'low'].indexOf(a.priority) - ['high', 'medium', 'low'].indexOf(b.priority))
     .map(s => `<div class="suggestion-item sug-${s.priority}">
-      <div class="sug-icon">${icons2[s.type]||'💡'}</div>
+      <div class="sug-icon">${icons2[s.type] || '💡'}</div>
       <div class="sug-content"><div class="sug-title">${s.title}</div>
       <div class="sug-detail">${s.detail}</div>
-      ${s.impact?`<div class="sug-impact">📈 ${s.impact}</div>`:''}</div></div>`).join('');
+      ${s.impact ? `<div class="sug-impact">📈 ${s.impact}</div>` : ''}</div></div>`).join('');
 }
 
 function generateClientSuggestions(parsed, score) {
   const sugs = [];
-  if (score?.missing_skills?.length) sugs.push({type:'skills',priority:'high',title:'Add Missing Skills',detail:`Include: ${score.missing_skills.slice(0,7).join(', ')}`,impact:'+15–25 pts'});
-  const contact = parsed?.contact||{};
-  const mc = ['email','phone','linkedin'].filter(f=>!contact[f]);
-  if (mc.length) sugs.push({type:'contact',priority:'high',title:'Complete Contact Info',detail:`Missing: ${mc.join(', ')}`,impact:'+5–10 pts'});
-  if (!parsed?.summary) sugs.push({type:'summary',priority:'medium',title:'Add Professional Summary',detail:'3–4 sentence summary improves ATS and recruiter attention.',impact:'+8–12 pts'});
-  const lowBullets = (parsed?.experience||[]).filter(e=>(e.responsibilities||[]).length<3);
-  if (lowBullets.length) sugs.push({type:'experience',priority:'medium',title:'Strengthen Experience Bullets',detail:'Add 3–5 quantified achievements per role.',impact:'+10–18 pts'});
-  if (!(parsed?.projects?.length)) sugs.push({type:'projects',priority:'medium',title:'Add Projects Section',detail:'2–4 projects with tech stack and outcomes.',impact:'+6–10 pts'});
+  if (score?.missing_skills?.length) sugs.push({ type: 'skills', priority: 'high', title: 'Add Missing Skills', detail: `Include: ${score.missing_skills.slice(0, 7).join(', ')}`, impact: '+15–25 pts' });
+  const contact = parsed?.contact || {};
+  const mc = ['email', 'phone', 'linkedin'].filter(f => !contact[f]);
+  if (mc.length) sugs.push({ type: 'contact', priority: 'high', title: 'Complete Contact Info', detail: `Missing: ${mc.join(', ')}`, impact: '+5–10 pts' });
+  if (!parsed?.summary) sugs.push({ type: 'summary', priority: 'medium', title: 'Add Professional Summary', detail: '3–4 sentence summary improves ATS and recruiter attention.', impact: '+8–12 pts' });
+  const lowBullets = (parsed?.experience || []).filter(e => (e.responsibilities || []).length < 3);
+  if (lowBullets.length) sugs.push({ type: 'experience', priority: 'medium', title: 'Strengthen Experience Bullets', detail: 'Add 3–5 quantified achievements per role.', impact: '+10–18 pts' });
+  if (!(parsed?.projects?.length)) sugs.push({ type: 'projects', priority: 'medium', title: 'Add Projects Section', detail: '2–4 projects with tech stack and outcomes.', impact: '+6–10 pts' });
   return sugs;
 }
 
 // ─── Tabs ────────────────────────────────────────────────────────
 function switchTab(tab) {
-  const tabs = ['skills','experience','profile','suggestions'];
-  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', tabs[i]===tab));
+  const tabs = ['skills', 'experience', 'profile', 'suggestions'];
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', tabs[i] === tab));
   document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
   document.getElementById(`tab-${tab}`).classList.add('active');
 }
@@ -791,7 +816,7 @@ function updateChatSuggestions(parsed) {
       <span class="chat-suggestion" onclick="sendSuggestion(this)">How to pass ATS screening?</span>`;
     return;
   }
-  const jd = document.getElementById('jdInput').value.trim();
+  const jd   = document.getElementById('jdInput').value.trim();
   const sugs = [
     'How can I improve my resume score?',
     'What are the most important missing skills?',
@@ -824,24 +849,23 @@ async function sendChatMessage() {
   document.getElementById('chatSend').disabled = true;
 
   appendMessage('user', msg);
-  chatHistory.push({role:'user', content:msg});
+  chatHistory.push({ role: 'user', content: msg });
 
-  // Typing indicator
   const typingId = appendTyping();
 
   try {
     const body = {
-      message: msg,
-      history: chatHistory.slice(-10),
-      resume_context: analysisData?.parsed || null,
+      message:         msg,
+      history:         chatHistory.slice(-12),  // send only last 12 — prevents large payloads
+      resume_context:  analysisData?.parsed || null,
       job_description: document.getElementById('jdInput').value.trim() || null,
     };
-    const res  = await fetch('/api/chat', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const res  = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json();
     removeTyping(typingId);
     const reply = data.reply || 'Sorry, I could not process that.';
     appendMessage('assistant', reply);
-    chatHistory.push({role:'assistant', content:reply});
+    chatHistory.push({ role: 'assistant', content: reply });
   } catch(e) {
     removeTyping(typingId);
     appendMessage('assistant', '⚠️ Connection error. Please check the server is running.');
@@ -855,13 +879,20 @@ function appendMessage(role, content) {
   const msgs = document.getElementById('chatMessages');
   const div  = document.createElement('div');
   div.className = `msg ${role}`;
-  const formatted = content
-    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.*?)\*/g, '<em>$1</em>')
-    .replace(/^[-•] (.+)$/gm, '<li>$1</li>')
-    .replace(/(<li>[\s\S]+<\/li>)/, '<ul>$1</ul>')
-    .replace(/\n\n/g, '<br/><br/>')
-    .replace(/\n/g, '<br/>');
+
+  // Use marked.js if available, otherwise fall back to plain text
+  let formatted;
+  if (typeof marked !== 'undefined' && role === 'assistant') {
+    formatted = marked.parse(content);
+  } else {
+    // Safe plain-text fallback for user messages
+    formatted = content
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br/>');
+  }
+
   if (role === 'user') {
     div.innerHTML = `<div class="msg-bubble">${formatted}</div><div class="msg-avatar">👤</div>`;
   } else {
@@ -874,14 +905,18 @@ function appendMessage(role, content) {
 function appendTyping() {
   const msgs = document.getElementById('chatMessages');
   const id   = 'typing-' + Date.now();
-  msgs.innerHTML += `<div class="msg assistant" id="${id}">
-    <div class="msg-avatar" style="order:-1">🤖</div>
+  const div  = document.createElement('div');
+  div.className = 'msg assistant';
+  div.id = id;
+  div.innerHTML = `<div class="msg-avatar">🤖</div>
     <div class="typing-indicator">
       <div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>
-    </div></div>`;
+    </div>`;
+  msgs.appendChild(div);
   msgs.scrollTop = msgs.scrollHeight;
   return id;
 }
+
 function removeTyping(id) {
   document.getElementById(id)?.remove();
 }
@@ -889,17 +924,17 @@ function removeTyping(id) {
 // ─── Utils ───────────────────────────────────────────────────────
 function animateNumber(el, target, dur) {
   const start = performance.now();
-  const run = t => {
-    const p = Math.min((t-start)/dur,1);
-    const e = 1-Math.pow(1-p,3);
-    el.textContent = Math.round(target*e);
-    if (p<1) requestAnimationFrame(run);
+  const run   = t => {
+    const p = Math.min((t - start) / dur, 1);
+    const e = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(target * e);
+    if (p < 1) requestAnimationFrame(run);
   };
   requestAnimationFrame(run);
 }
 
 let toastTimer;
-function showToast(msg, type='info') {
+function showToast(msg, type = 'info') {
   const t = document.getElementById('toast');
   t.textContent = msg; t.className = `toast ${type} show`;
   clearTimeout(toastTimer);
@@ -911,13 +946,13 @@ async function downloadJSON() {
   if (!analysisData) { showToast('⚠️ Analyze a resume first', 'error'); return; }
   try {
     const res = await fetch('/api/export-json', {
-      method: 'POST',
+      method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body:    JSON.stringify({
         parsed:   analysisData.parsed,
         score:    analysisData.score,
         filename: analysisData.filename,
-      })
+      }),
     });
     if (!res.ok) throw new Error('Export failed');
     const blob = await res.blob();

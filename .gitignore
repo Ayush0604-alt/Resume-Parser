@@ -53,10 +53,10 @@ Thumbs.db
 *.log
 
 # =========================
-# Exported Files
+# Exported Resume Files
 # =========================
 exports/
-*.json
+# NOTE: do NOT use *.json here — that would block package.json, tsconfig.json, etc.
 
 # =========================
 # Temporary Files
